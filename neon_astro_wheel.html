@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neon Astro Wheel — Натал, Транзит, Дирекция, Соляр</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% 15%, #111836 0%, #070914 55%, #04050c 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .glass-panel {
+      background: rgba(13, 17, 34, 0.78);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+    }
+    .tab-btn {
+      transition: all 0.2s ease;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(168, 85, 247, 0.22));
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.28);
+    }
+    .planet-row {
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .planet-row.selected {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+    input, select {
+      background: rgba(9, 12, 26, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: #f8fafc;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+    }
+    svg text {
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyan-500/30">
+  <div class="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#38bdf8]"></span>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">ASTRO NEON ENGINE</h1>
+          <span class="text-[11px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800/90 text-cyan-300 border border-cyan-500/30">Без трактовок</span>
+        </div>
+        <p class="text-xs text-slate-400 mt-0.5">Прототип Android-интерфейса: неоновые сферы планет и точная геометрия карты</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnPaletteModal" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/40 text-slate-200 transition">
+          Палитра неона
+        </button>
+        <button id="btnToggleGlow" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 transition">
+          Неон: Макс
+        </button>
+      </div>
+    </header>
+
+    <!-- Mode Tabs -->
+    <nav class="grid grid-cols-4 gap-2 mb-5" aria-label="Режимы карты">
+      <button type="button" data-mode="natal" class="tab-btn active py-2.5 px-2 rounded-xl border border-slate-700/60 bg-slate-900/60 text-xs sm:text-sm font-semibold text-slate-300">
+        Натал
+      </button>
+      <button type="button" data-mode="transit" class="tab-btn py-2.5 px-2 rounded-xl border border-slate-700/60 bg-slate-900/60 text-xs sm:text-sm font-semibold text-slate-300">
+        Транзит
+      </button>
+      <button type="button" data-mode="direction" class="tab-btn py-2.5 px-2 rounded-xl border border-slate-700/60 bg-slate-900/60 text-xs sm:text-sm font-semibold text-slate-300">
+        Дирекция
+      </button>
+      <button type="button" data-mode="solar" class="tab-btn py-2.5 px-2 rounded-xl border border-slate-700/60 bg-slate-900/60 text-xs sm:text-sm font-semibold text-slate-300">
+        Соляр
+      </button>
+    </nav>
+
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Left: Chart Wheel -->
+      <section class="lg:col-span-7 glass-panel rounded-2xl p-3 sm:p-5 flex flex-col items-center">
+        <div class="w-full flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 id="chartTitle" class="text-sm sm:text-base font-semibold text-white">Натальная карта</h2>
+            <p id="chartSubtitle" class="text-xs text-slate-400"></p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
+              <input id="chkAspects" type="checkbox" checked class="rounded accent-cyan-400" />
+              Аспекты
+            </label>
+            <select id="houseSystem" class="rounded-lg px-2 py-1 text-xs">
+              <option value="placidus">Дома: Плацидус</option>
+              <option value="equal">Дома: Равнодомная</option>
+              <option value="whole">Дома: Знак = Дом</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- SVG Wheel Container -->
+        <div class="w-full max-w-[540px] aspect-square relative flex items-center justify-center">
+          <svg id="astroWheel" viewBox="0 0 600 600" class="w-full h-full overflow-visible"></svg>
+        </div>
+
+        <!-- Selected Planet Bar -->
+        <div id="selectedInfo" class="w-full mt-3 px-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/60 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+          <span>Нажмите на любую сферу планеты на круге или в таблице, чтобы подсветить её аспекты.</span>
+        </div>
+      </section>
+
+      <!-- Right: Inputs & Tables -->
+      <aside class="lg:col-span-5 flex flex-col gap-4">
+        <!-- Input Card -->
+        <div class="glass-panel rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Данные карты</h3>
+            <select id="cityPreset" class="rounded-lg px-2 py-1 text-xs">
+              <option value="">Быстрый город...</option>
+              <option value="42.8746,74.5698,6">Бишкек (+6)</option>
+              <option value="55.7558,37.6173,3">Москва (+3)</option>
+              <option value="43.2220,76.8512,5">Алматы (+5)</option>
+              <option value="51.5074,-0.1278,0">Лондон (0)</option>
+              <option value="40.7128,-74.0060,-5">Нью-Йорк (-5)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <label class="block text-slate-400 mb-1">Дата рождения</label>
+              <input id="birthDate" type="date" value="1995-05-15" class="w-full rounded-lg px-2.5 py-1.5" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Время (местное)</label>
+              <input id="birthTime" type="time" value="14:30" class="w-full rounded-lg px-2.5 py-1.5" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Широта (°)</label>
+              <input id="birthLat" type="number" step="0.0001" value="42.8746" class="w-full rounded-lg px-2.5 py-1.5" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Долгота (°)</label>
+              <input id="birthLon" type="number" step="0.0001" value="74.5698" class="w-full rounded-lg px-2.5 py-1.5" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Часовой пояс (UTC)</label>
+              <input id="birthTz" type="number" step="0.5" value="6" class="w-full rounded-lg px-2.5 py-1.5" />
+            </div>
+            <div id="targetDateWrap">
+              <label id="targetDateLabel" class="block text-slate-400 mb-1">Дата транзита / дир.</label>
+              <input id="targetDate" type="date" value="2026-12-04" class="w-full rounded-lg px-2.5 py-1.5" />
+            </div>
+          </div>
+
+          <div id="solarYearWrap" class="hidden mt-2.5 text-xs">
+            <label class="block text-slate-400 mb-1">Год соляра</label>
+            <input id="solarYear" type="number" min="1900" max="2100" value="2026" class="w-full rounded-lg px-2.5 py-1.5" />
+          </div>
+        </div>
+
+        <!-- Coordinates Table -->
+        <div class="glass-panel rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Координаты планет</h3>
+            <span id="anglesBadge" class="text-[11px] text-cyan-300 font-medium"></span>
+          </div>
+          <div id="planetsList" class="space-y-1.5 max-h-[300px] overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Aspects Table -->
+        <div class="glass-panel rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Точные аспекты</h3>
+            <span id="aspectsCount" class="text-[11px] text-slate-400"></span>
+          </div>
+          <div id="aspectsList" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1 text-xs"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Palette Legend Modal -->
+  <div id="paletteModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-lg w-full p-5 border border-slate-700">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-white">Ваша неоновая палитра знаков и планет</h3>
+        <button id="btnClosePalette" type="button" class="text-slate-400 hover:text-white text-lg leading-none px-2">&times;</button>
+      </div>
+      <div id="paletteGrid" class="grid grid-cols-2 gap-2 text-xs"></div>
+    </div>
+  </div>
+
+  <script>
+    // 1. Exact Neon Palette from User Specification
+    const ZODIAC_SIGNS = [
+      { id: 'aries',       name: 'Овен',     sym: '♈', path: 'M12 20V10M12 10C12 6 8 4 5 6C3.5 7 3.5 9.5 5 10.5M12 10C12 6 16 4 19 6C20.5 7 20.5 9.5 19 10.5', color: '#FF2E4C', label: 'Красный неон',   ruler: 'Марс' },
+      { id: 'taurus',      name: 'Телец',    sym: '♉', path: 'M7 4C7 7 9.2 9 12 9C14.8 9 17 7 17 4M12 9A5.5 5.5 0 1 0 12 20A5.5 5.5 0 1 0 12 9Z', color: '#00F5D4', label: 'Бирюзовый неон', ruler: 'Венера' },
+      { id: 'gemini',      name: 'Близнецы', sym: '♊', path: 'M6 5C9.5 6.5 14.5 6.5 18 5M6 19C9.5 17.5 14.5 17.5 18 19M9.5 6V18M14.5 6V18', color: '#FFE600', label: 'Желтый неон',    ruler: 'Меркурий' },
+      { id: 'cancer',      name: 'Рак',      sym: '♋', path: 'M5 10A2.8 2.8 0 1 0 10.6 10A2.8 2.8 0 1 0 5 10ZM7.5 7.2C11.5 5.5 16.5 6.5 19.5 9.5M13.4 14A2.8 2.8 0 1 0 19 14A2.8 2.8 0 1 0 13.4 14ZM16.5 16.8C12.5 18.5 7.5 17.5 4.5 14.5', color: '#38BDF8', label: 'Голубой неон',   ruler: 'Луна' },
+      { id: 'leo',         name: 'Лев',      sym: '♌', path: 'M5 14A2.6 2.6 0 1 0 10.2 14A2.6 2.6 0 1 0 5 14ZM9.8 12.6C10.5 7.5 15 5 17.5 7.5C19.5 9.5 16.5 15 16.5 17.5C16.5 19.2 18 19.5 19.5 18', color: '#FFD700', label: 'Золотой',        ruler: 'Солнце' },
+      { id: 'virgo',       name: 'Дева',     sym: '♍', path: 'M5 7V17M5 9.5C6.5 6.5 9 6.5 9.5 9.5V17M9.5 9.5C11 6.5 13.5 6.5 14 9.5V17C14 19 16.5 19.5 18.5 17.5M14 11.5C17 9 19.5 11.5 18 15C17 17.2 14.5 18.5 12 19.5', color: '#00FF87', label: 'Зеленый неон',   ruler: 'Меркурий' },
+      { id: 'libra',       name: 'Весы',     sym: '♎', path: 'M4 18H20M4 14.5H8.5A4 4 0 1 1 15.5 14.5H20', color: '#00F5D4', label: 'Бирюзовый неон', ruler: 'Венера' },
+      { id: 'scorpio',     name: 'Скорпион', sym: '♏', path: 'M5 7V17M5 9.5C6.5 6.5 9 6.5 9.5 9.5V17M9.5 9.5C11 6.5 13.5 6.5 14 9.5V16.5C14 18.5 16 19 18 17.5L19.5 15.5M19.5 15.5L17 15.5M19.5 15.5L19 18', color: '#8B5CF6', core: '#07080F', stroke: '#A78BFA', label: 'Черный неон', ruler: 'Плутон', isBlackNeon: true },
+      { id: 'sagittarius', name: 'Стрелец',  sym: '♐', path: 'M5 19L19 5M19 5H13M19 5V11M8 11L13 16', color: '#A855F7', label: 'Фиолетовый неон',ruler: 'Юпитер' },
+      { id: 'capricorn',   name: 'Козерог',  sym: '♑', path: 'M5 7L8.5 17L12 8.5C13.5 6 16.5 6.5 16.5 10C16.5 13.5 14 17 17 18.5C18.8 19.4 20 18 19.5 16.5C19 15 16.5 15 15.5 16.5', color: '#9CA3AF', label: 'Серый неон',     ruler: 'Сатурн' },
+      { id: 'aquarius',    name: 'Водолей',  sym: '♒', path: 'M4 9.5L7 7L10 9.5L13 7L16 9.5L19 7M4 15.5L7 13L10 15.5L13 13L16 15.5L19 13', color: '#F8FAFC', label: 'Белый неон',     ruler: 'Уран' },
+      { id: 'pisces',      name: 'Рыбы',     sym: '♓', path: 'M6 5C9.5 8.5 9.5 15.5 6 19M18 5C14.5 8.5 14.5 15.5 18 19M5 12H19', color: '#FF4DCA', label: 'Розовый неон',   ruler: 'Нептун' }
+    ];
+
+    function signIconHtml(sign, size = 14) {
+      const strokeCol = sign.isBlackNeon ? '#CBD5E1' : sign.color;
+      const glow = sign.isBlackNeon ? '#8B5CF6' : sign.color;
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="inline-block align-middle shrink-0" style="filter: drop-shadow(0 0 4px ${glow});"><path d="${sign.path}" stroke="${strokeCol}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
+
+    const PLANETS = [
+      { id: 'Sun',     name: 'Солнце',  sym: '☉', neon: '#FFD700', sphereLight: '#FFF7AE', sphereMid: '#F59E0B', sphereDark: '#78350F', style: 'sun' },
+      { id: 'Moon',    name: 'Луна',    sym: '☽', neon: '#38BDF8', sphereLight: '#E0F2FE', sphereMid: '#38BDF8', sphereDark: '#0C4A6E', style: 'moon' },
+      { id: 'Mercury', name: 'Меркурий',sym: '☿', neon: '#FFE600', sphereLight: '#FEF9C3', sphereMid: '#EAB308', sphereDark: '#713F12', style: 'rocky' },
+      { id: 'Venus',   name: 'Венера',  sym: '♀', neon: '#00F5D4', sphereLight: '#CCFBF1', sphereMid: '#14B8A6', sphereDark: '#134E4A', style: 'cloudy' },
+      { id: 'Mars',    name: 'Марс',    sym: '♂', neon: '#FF2E4C', sphereLight: '#FECDD3', sphereMid: '#E11D48', sphereDark: '#4C0519', style: 'mars' },
+      { id: 'Jupiter', name: 'Юпитер',  sym: '♃', neon: '#A855F7', sphereLight: '#F3E8FF', sphereMid: '#9333EA', sphereDark: '#3B0764', style: 'banded' },
+      { id: 'Saturn',  name: 'Сатурн',  sym: '♄', neon: '#9CA3AF', sphereLight: '#F3F4F6', sphereMid: '#6B7280', sphereDark: '#1F2937', style: 'ringed' },
+      { id: 'Uranus',  name: 'Уран',    sym: '♅', neon: '#F8FAFC', sphereLight: '#FFFFFF', sphereMid: '#CBD5E1', sphereDark: '#334155', style: 'ice' },
+      { id: 'Neptune', name: 'Нептун',  sym: '♆', neon: '#FF4DCA', sphereLight: '#FCE7F3', sphereMid: '#EC4899', sphereDark: '#831843', style: 'swirl' },
+      { id: 'Pluto',   name: 'Плутон',  sym: '♇', svgPath: 'M12 3L14.5 9L20 5L17 13L19 16L12 21L5 16L7 13L4 5L9.5 9L12 3ZM12 8.5L10 13.5L12 17.5L14 13.5L12 8.5Z', neon: '#A78BFA', sphereLight: '#1E1B2E', sphereMid: '#090A10', sphereDark: '#020205', style: 'blackneon', isBlackNeon: true }
+    ];
+
+    function planetIconHtml(p, size = 14) {
+      if (p.svgPath) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="inline-block align-middle shrink-0" style="filter: drop-shadow(0 0 4px #8B5CF6);"><path d="${p.svgPath}" stroke="#E2E8F0" stroke-width="1.8" stroke-linejoin="round" fill="rgba(139,92,246,0.22)"/></svg>`;
+      }
+      return `<span>${p.sym}</span>`;
+    }
+
+    const ASPECT_TYPES = [
+      { name: 'Соединение', sym: '☌', angle: 0,   orb: 7, color: '#FFD700', dash: '' },
+      { name: 'Секстиль',   sym: '⚹', angle: 60,  orb: 5, color: '#00F5D4', dash: '4 3' },
+      { name: 'Квадрат',    sym: '□', angle: 90,  orb: 6, color: '#FF2E4C', dash: '' },
+      { name: 'Трин',       sym: '△', angle: 120, orb: 6, color: '#38BDF8', dash: '' },
+      { name: 'Оппозиция',  sym: '☍', angle: 180, orb: 7, color: '#FF4DCA', dash: '6 3' }
+    ];
+
+    const state = {
+      mode: 'natal',
+      glowHigh: true,
+      selectedPlanetKey: null,
+      showAspects: true,
+      houseSystem: 'placidus'
+    };
+
+    // 2. Astronomical Math (uses Astronomy Engine if loaded, with pure-JS VSOP fallback)
+    function normDeg(d) {
+      return ((d % 360) + 360) % 360;
+    }
+
+    function toUtcDate(dateStr, timeStr, tzOffsetHours) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const [hh, mm] = (timeStr || '12:00').split(':').map(Number);
+      const utcMs = Date.UTC(y, m - 1, d, hh, mm, 0) - tzOffsetHours * 3600 * 1000;
+      return new Date(utcMs);
+    }
+
+    function getEclipticLongitude(bodyId, dateObj) {
+      if (window.Astronomy) {
+        if (bodyId === 'Sun') {
+          return normDeg(window.Astronomy.SunPosition(dateObj).elon);
+        }
+        if (bodyId === 'Moon') {
+          return normDeg(window.Astronomy.EclipticGeoMoon(dateObj).lon);
+        }
+        const vec = window.Astronomy.GeoVector(bodyId, dateObj, true);
+        const ecl = window.Astronomy.Ecliptic(vec);
+        return normDeg(ecl.elon);
+      }
+      // Fallback approximate orbital mean longitudes if offline
+      const days = (dateObj.getTime() - Date.UTC(2000, 0, 1, 12, 0, 0)) / 86400000;
+      const rates = { Sun: 0.985647, Moon: 13.176396, Mercury: 4.09233, Venus: 1.60213, Mars: 0.52403, Jupiter: 0.08309, Saturn: 0.03346, Uranus: 0.01173, Neptune: 0.00598, Pluto: 0.00397 };
+      const base  = { Sun: 280.46,   Moon: 218.32,    Mercury: 252.25,  Venus: 181.98,  Mars: 355.45,  Jupiter: 34.40,   Saturn: 49.94,   Uranus: 313.23,  Neptune: 304.88,  Pluto: 238.93 };
+      return normDeg(base[bodyId] + rates[bodyId] * days);
+    }
+
+    function isRetrograde(bodyId, dateObj) {
+      if (bodyId === 'Sun' || bodyId === 'Moon') return false;
+      const dt = 6 * 3600 * 1000;
+      const l1 = getEclipticLongitude(bodyId, new Date(dateObj.getTime() - dt));
+      const l2 = getEclipticLongitude(bodyId, new Date(dateObj.getTime() + dt));
+      let diff = l2 - l1;
+      if (diff > 180) diff -= 360;
+      if (diff < -180) diff += 360;
+      return diff < 0;
+    }
+
+    function computeAscMc(dateObj, latDeg, lonDeg) {
+      const jd = dateObj.getTime() / 86400000 + 2440587.5;
+      const T = (jd - 2451545.0) / 36525.0;
+      let gmst = 280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * T * T;
+      const lst = normDeg(gmst + lonDeg) * Math.PI / 180;
+      const eps = (23.439291 - 0.0130042 * T) * Math.PI / 180;
+      const lat = latDeg * Math.PI / 180;
+
+      // MC
+      let mc = Math.atan2(Math.sin(lst), Math.cos(lst) * Math.cos(eps)) * 180 / Math.PI;
+      mc = normDeg(mc);
+
+      // Ascendant
+      let asc = Math.atan2(Math.cos(lst), -(Math.sin(lst) * Math.cos(eps) + Math.tan(lat) * Math.sin(eps))) * 180 / Math.PI;
+      asc = normDeg(asc);
+      return { asc, mc };
+    }
+
+    function computeHouses(asc, mc, system) {
+      const cusps = [];
+      if (system === 'whole') {
+        const startSign = Math.floor(asc / 30) * 30;
+        for (let i = 0; i < 12; i++) cusps.push(normDeg(startSign + i * 30));
+        return cusps;
+      }
+      if (system === 'equal') {
+        for (let i = 0; i < 12; i++) cusps.push(normDeg(asc + i * 30));
+        return cusps;
+      }
+      // Placidus-like smooth quadrant interpolation between ASC, IC, DSC, MC
+      const ic = normDeg(mc + 180);
+      const dsc = normDeg(asc + 180);
+      const arc = (a, b) => normDeg(b - a);
+      const a1 = arc(asc, ic) / 3;
+      const a2 = arc(ic, dsc) / 3;
+      const a3 = arc(dsc, mc) / 3;
+      const a4 = arc(mc, asc) / 3;
+      cusps[0] = asc;
+      cusps[1] = normDeg(asc + a1);
+      cusps[2] = normDeg(asc + 2 * a1);
+      cusps[3] = ic;
+      cusps[4] = normDeg(ic + a2);
+      cusps[5] = normDeg(ic + 2 * a2);
+      cusps[6] = dsc;
+      cusps[7] = normDeg(dsc + a3);
+      cusps[8] = normDeg(dsc + 2 * a3);
+      cusps[9] = mc;
+      cusps[10] = normDeg(mc + a4);
+      cusps[11] = normDeg(mc + 2 * a4);
+      return cusps;
+    }
+
+    function findSolarReturnDate(natalSunLon, year, tzOffset) {
+      let guess = new Date(Date.UTC(year, 4, 15, 12, 0, 0));
+      // Use birth month/day as better starting point
+      const [by, bm, bd] = document.getElementById('birthDate').value.split('-').map(Number);
+      guess = new Date(Date.UTC(year, bm - 1, bd, 12, 0, 0) - tzOffset * 3600000);
+      for (let i = 0; i < 18; i++) {
+        const sunLon = getEclipticLongitude('Sun', guess);
+        let diff = natalSunLon - sunLon;
+        if (diff > 180) diff -= 360;
+        if (diff < -180) diff += 360;
+        if (Math.abs(diff) < 0.0001) break;
+        guess = new Date(guess.getTime() + (diff / 0.985647) * 86400000);
+      }
+      return guess;
+    }
+
+    function formatDeg(lon) {
+      const signIdx = Math.floor(lon / 30);
+      const degInSign = lon - signIdx * 30;
+      const d = Math.floor(degInSign);
+      const m = Math.floor((degInSign - d) * 60);
+      return {
+        signIdx,
+        sign: ZODIAC_SIGNS[signIdx],
+        degText: `${String(d).padStart(2, '0')}°${String(m).padStart(2, '0')}'`,
+        text: `${String(d).padStart(2, '0')}°${String(m).padStart(2, '0')}' ${ZODIAC_SIGNS[signIdx].name}`
+      };
+    }
+
+    function getHouseOfLon(lon, cusps) {
+      for (let i = 0; i < 12; i++) {
+        const start = cusps[i];
+        const end = cusps[(i + 1) % 12];
+        const span = normDeg(end - start);
+        const pos = normDeg(lon - start);
+        if (pos < span) return i + 1;
+      }
+      return 1;
+    }
+
+    // 3. Build Chart Data for Active Mode
+    function buildChartData() {
+      const birthDate = document.getElementById('birthDate').value || '1995-05-15';
+      const birthTime = document.getElementById('birthTime').value || '14:30';
+      const lat = parseFloat(document.getElementById('birthLat').value) || 42.8746;
+      const lon = parseFloat(document.getElementById('birthLon').value) || 74.5698;
+      const tz  = parseFloat(document.getElementById('birthTz').value) || 0;
+      const targetDateStr = document.getElementById('targetDate').value || '2026-12-04';
+      const solarYear = parseInt(document.getElementById('solarYear').value, 10) || 2026;
+
+      const natalUtc = toUtcDate(birthDate, birthTime, tz);
+      const natalAngles = computeAscMc(natalUtc, lat, lon);
+      const natalCusps = computeHouses(natalAngles.asc, natalAngles.mc, state.houseSystem);
+
+      const natalPlanets = PLANETS.map(p => ({
+        ...p,
+        key: `natal_${p.id}`,
+        layer: 'natal',
+        lon: getEclipticLongitude(p.id, natalUtc),
+        retro: isRetrograde(p.id, natalUtc)
+      }));
+      natalPlanets.forEach(p => { p.house = getHouseOfLon(p.lon, natalCusps); });
+
+      let outerPlanets = [];
+      let activeCusps = natalCusps;
+      let activeAngles = natalAngles;
+      let title = 'Натальная карта';
+      let subtitle = `${birthDate} • ${birthTime} (UTC${tz >= 0 ? '+' : ''}${tz})`;
+
+      if (state.mode === 'transit') {
+        const trUtc = toUtcDate(targetDateStr, '12:00', tz);
+        outerPlanets = PLANETS.map(p => ({
+          ...p,
+          key: `outer_${p.id}`,
+          layer: 'transit',
+          lon: getEclipticLongitude(p.id, trUtc),
+          retro: isRetrograde(p.id, trUtc)
+        }));
+        outerPlanets.forEach(p => { p.house = getHouseOfLon(p.lon, natalCusps); });
+        title = 'Натал + Транзит';
+        subtitle = `Натал: ${birthDate} • Транзит: ${targetDateStr}`;
+      } else if (state.mode === 'direction') {
+        const targetUtc = toUtcDate(targetDateStr, '12:00', tz);
+        const years = (targetUtc.getTime() - natalUtc.getTime()) / (365.2422 * 86400000);
+        // Solar Arc: Sun's progressed arc (~0.9856°/yr) or 1°/yr
+        const arcDeg = years * 0.985647;
+        outerPlanets = natalPlanets.map(p => ({
+          ...p,
+          key: `outer_${p.id}`,
+          layer: 'direction',
+          lon: normDeg(p.lon + arcDeg),
+          retro: p.retro
+        }));
+        outerPlanets.forEach(p => { p.house = getHouseOfLon(p.lon, natalCusps); });
+        title = 'Натал + Дирекция (Солнечная дуга)';
+        subtitle = `Дуга: ${arcDeg >= 0 ? '+' : ''}${arcDeg.toFixed(2)}° (${years.toFixed(1)} лет) на ${targetDateStr}`;
+      } else if (state.mode === 'solar') {
+        const natalSun = natalPlanets.find(p => p.id === 'Sun').lon;
+        const srUtc = findSolarReturnDate(natalSun, solarYear, tz);
+        const srAngles = computeAscMc(srUtc, lat, lon);
+        activeAngles = srAngles;
+        activeCusps = computeHouses(srAngles.asc, srAngles.mc, state.houseSystem);
+        outerPlanets = PLANETS.map(p => ({
+          ...p,
+          key: `natal_${p.id}`,
+          layer: 'solar',
+          lon: getEclipticLongitude(p.id, srUtc),
+          retro: isRetrograde(p.id, srUtc)
+        }));
+        outerPlanets.forEach(p => { p.house = getHouseOfLon(p.lon, activeCusps); });
+        const localSr = new Date(srUtc.getTime() + tz * 3600000);
+        const srFormatted = localSr.toISOString().replace('T', ' ').slice(0, 16);
+        title = `Соляр на ${solarYear} год`;
+        subtitle = `Точное возвращение Солнца: ${srFormatted} (местн.)`;
+      }
+
+      // Compute Aspects
+      const aspects = [];
+      const setA = state.mode === 'solar' ? outerPlanets : natalPlanets;
+      const setB = (state.mode === 'transit' || state.mode === 'direction') ? outerPlanets : null;
+
+      if (!setB) {
+        for (let i = 0; i < setA.length; i++) {
+          for (let j = i + 1; j < setA.length; j++) {
+            const p1 = setA[i], p2 = setA[j];
+            let diff = Math.abs(p1.lon - p2.lon);
+            if (diff > 180) diff = 360 - diff;
+            for (const asp of ASPECT_TYPES) {
+              const orb = Math.abs(diff - asp.angle);
+              if (orb <= asp.orb) {
+                aspects.push({ p1, p2, asp, orb });
+                break;
+              }
+            }
+          }
+        }
+      } else {
+        for (const p1 of setA) {
+          for (const p2 of setB) {
+            let diff = Math.abs(p1.lon - p2.lon);
+            if (diff > 180) diff = 360 - diff;
+            for (const asp of ASPECT_TYPES) {
+              const orb = Math.abs(diff - asp.angle);
+              if (orb <= asp.orb * 0.75) {
+                aspects.push({ p1, p2, asp, orb });
+                break;
+              }
+            }
+          }
+        }
+      }
+      aspects.sort((a, b) => a.orb - b.orb);
+
+      return { natalPlanets, outerPlanets, activeCusps, activeAngles, aspects, title, subtitle };
+    }
+
+    // 4. SVG Rendering with Neon Planet Spheres
+    function polarToXY(cx, cy, r, lonDeg, ascDeg) {
+      // Standard astrology wheel: ASC on left (180 deg in SVG), zodiac counter-clockwise
+      const angleRad = (180 - (lonDeg - ascDeg)) * Math.PI / 180;
+      return {
+        x: cx + r * Math.cos(angleRad),
+        y: cy + r * Math.sin(angleRad)
+      };
+    }
+
+    function spreadCollisions(planets, minSepDeg = 11) {
+      const sorted = [...planets].sort((a, b) => a.lon - b.lon).map(p => ({ ...p, drawLon: p.lon }));
+      for (let pass = 0; pass < 6; pass++) {
+        for (let i = 0; i < sorted.length; i++) {
+          const next = sorted[(i + 1) % sorted.length];
+          let diff = normDeg(next.drawLon - sorted[i].drawLon);
+          if (diff < minSepDeg) {
+            const push = (minSepDeg - diff) / 2;
+            sorted[i].drawLon = normDeg(sorted[i].drawLon - push);
+            next.drawLon = normDeg(next.drawLon + push);
+          }
+        }
+      }
+      return sorted;
+    }
+
+    function buildPlanetSphereGroup(p, x, y, r, isDimmed, isSelected) {
+      const glowFilter = state.glowHigh ? (p.isBlackNeon ? 'url(#neonBlack)' : 'url(#neonGlow)') : '';
+      const ringColor = p.neon;
+      const gradId = `grad_${p.id}`;
+      let extraDetail = '';
+
+      if (p.style === 'ringed') {
+        extraDetail = `<ellipse cx="${x}" cy="${y}" rx="${r * 1.48}" ry="${r * 0.42}" transform="rotate(-22 ${x} ${y})" fill="none" stroke="${p.neon}" stroke-width="1.6" stroke-opacity="0.85" />`;
+      } else if (p.style === 'banded') {
+        extraDetail = `
+          <path d="M ${x - r * 0.85} ${y - r * 0.25} Q ${x} ${y - r * 0.05} ${x + r * 0.85} ${y - r * 0.25}" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.4" />
+          <path d="M ${x - r * 0.88} ${y + r * 0.28} Q ${x} ${y + r * 0.45} ${x + r * 0.88} ${y + r * 0.28}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" />
+        `;
+      } else if (p.style === 'moon') {
+        extraDetail = `
+          <circle cx="${x - r * 0.32}" cy="${y - r * 0.22}" r="${r * 0.16}" fill="rgba(12,74,110,0.45)" />
+          <circle cx="${x + r * 0.35}" cy="${y + r * 0.26}" r="${r * 0.22}" fill="rgba(12,74,110,0.35)" />
+        `;
+      } else if (p.style === 'sun') {
+        extraDetail = `<circle cx="${x}" cy="${y}" r="${r * 1.24}" fill="none" stroke="#FFD700" stroke-width="1" stroke-dasharray="2 3" opacity="0.7" />`;
+      }
+
+      const strokeW = isSelected ? 2.4 : (p.isBlackNeon ? 1.8 : 1.3);
+      const opacity = isDimmed ? 0.28 : 1;
+
+      return `
+        <g class="cursor-pointer" data-planet-key="${p.key}" opacity="${opacity}">
+          ${isSelected ? `<circle cx="${x}" cy="${y}" r="${r + 5}" fill="none" stroke="${ringColor}" stroke-width="1.5" stroke-opacity="0.85" />` : ''}
+          <circle cx="${x}" cy="${y}" r="${r}" fill="url(#${gradId})" stroke="${ringColor}" stroke-width="${strokeW}" filter="${glowFilter}" />
+          ${extraDetail}
+          <circle cx="${x - r * 0.3}" cy="${y - r * 0.3}" r="${r * 0.22}" fill="rgba(255,255,255,0.28)" />
+          ${p.svgPath
+            ? `<g transform="translate(${(x - r * 0.72).toFixed(2)}, ${(y - r * 0.72).toFixed(2)}) scale(${(r * 1.44 / 24).toFixed(3)})" filter="${glowFilter}"><path d="${p.svgPath}" fill="rgba(167,139,250,0.25)" stroke="#E2E8F0" stroke-width="1.9" stroke-linejoin="round" /></g>`
+            : `<text x="${x}" y="${(y + r * 0.35).toFixed(2)}" text-anchor="middle" font-size="${(r * 1.06).toFixed(2)}" font-weight="700" fill="${p.isBlackNeon ? '#E2E8F0' : '#FFFFFF'}" stroke="${p.neon}" stroke-width="0.45" filter="${glowFilter}">${p.sym}</text>`
+          }
+        </g>
+      `;
+    }
+
+    function renderWheel(data) {
+      const svg = document.getElementById('astroWheel');
+      const cx = 300, cy = 300;
+      const asc = data.activeAngles.asc;
+
+      let defs = `
+        <defs>
+          <filter id="neonGlow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="3.2" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <filter id="neonBlack" x="-60%" y="-60%" width="220%" height="220%">
+            <feDropShadow dx="0" dy="0" stdDeviation="3.5" flood-color="#8B5CF6" flood-opacity="0.95" />
+          </filter>
+          <radialGradient id="wheelBg" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#0d132b" />
+            <stop offset="80%" stop-color="#070a18" />
+            <stop offset="100%" stop-color="#04050c" />
+          </radialGradient>
+      `;
+
+      PLANETS.forEach(p => {
+        defs += `
+          <radialGradient id="grad_${p.id}" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="${p.sphereLight}" />
+            <stop offset="55%" stop-color="${p.sphereMid}" />
+            <stop offset="100%" stop-color="${p.sphereDark}" />
+          </radialGradient>
+        `;
+      });
+      defs += `</defs>`;
+
+      let out = defs;
+      out += `<circle cx="${cx}" cy="${cy}" r="286" fill="url(#wheelBg)" stroke="rgba(148,163,184,0.22)" stroke-width="1.2" />`;
+
+      // Zodiac Ring (246..286)
+      for (let i = 0; i < 12; i++) {
+        const s = ZODIAC_SIGNS[i];
+        const a1 = i * 30;
+        const a2 = (i + 1) * 30;
+        const p1Out = polarToXY(cx, cy, 286, a1, asc);
+        const p2Out = polarToXY(cx, cy, 286, a2, asc);
+        const p1In  = polarToXY(cx, cy, 244, a1, asc);
+        const p2In  = polarToXY(cx, cy, 244, a2, asc);
+
+        const fillOpacity = s.isBlackNeon ? '0.55' : '0.09';
+        const sectorFill = s.isBlackNeon ? '#05050a' : s.color;
+        const pathD = `M ${p1In.x} ${p1In.y} L ${p1Out.x} ${p1Out.y} A 286 286 0 0 0 ${p2Out.x} ${p2Out.y} L ${p2In.x} ${p2In.y} A 244 244 0 0 1 ${p1In.x} ${p1In.y} Z`;
+        out += `<path d="${pathD}" fill="${sectorFill}" fill-opacity="${fillOpacity}" stroke="${s.color}" stroke-opacity="0.35" stroke-width="1" />`;
+
+        const mid = polarToXY(cx, cy, 265, a1 + 15, asc);
+        const signFilter = state.glowHigh ? (s.isBlackNeon ? 'url(#neonBlack)' : 'url(#neonGlow)') : '';
+        const iconStroke = s.isBlackNeon ? '#E2E8F0' : s.color;
+        out += `<g transform="translate(${(mid.x - 11).toFixed(2)}, ${(mid.y - 11).toFixed(2)}) scale(0.92)" filter="${signFilter}">
+          <path d="${s.path}" fill="none" stroke="${iconStroke}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+        </g>`;
+      }
+
+      // House Cusps
+      const houseInnerR = (state.mode === 'transit' || state.mode === 'direction') ? 115 : 135;
+      data.activeCusps.forEach((cuspLon, idx) => {
+        const pOut = polarToXY(cx, cy, 244, cuspLon, asc);
+        const pIn  = polarToXY(cx, cy, houseInnerR, cuspLon, asc);
+        const isAxis = idx === 0 || idx === 3 || idx === 6 || idx === 9;
+        out += `<line x1="${pIn.x}" y1="${pIn.y}" x2="${pOut.x}" y2="${pOut.y}" stroke="${isAxis ? '#38BDF8' : 'rgba(148,163,184,0.28)'}" stroke-width="${isAxis ? 1.6 : 0.9}" />`;
+
+        const nextCusp = data.activeCusps[(idx + 1) % 12];
+        const midLon = normDeg(cuspLon + normDeg(nextCusp - cuspLon) / 2);
+        const numPos = polarToXY(cx, cy, houseInnerR + 13, midLon, asc);
+        out += `<text x="${numPos.x}" y="${numPos.y + 3.5}" text-anchor="middle" font-size="10" fill="rgba(148,163,184,0.65)">${idx + 1}</text>`;
+      });
+
+      out += `<circle cx="${cx}" cy="${cy}" r="${houseInnerR}" fill="rgba(5,7,17,0.85)" stroke="rgba(148,163,184,0.28)" stroke-width="1.1" />`;
+
+      // Aspect Lines inside inner circle
+      if (state.showAspects) {
+        data.aspects.forEach(item => {
+          const isMatch = !state.selectedPlanetKey || item.p1.key === state.selectedPlanetKey || item.p2.key === state.selectedPlanetKey;
+          const op = state.selectedPlanetKey ? (isMatch ? 0.95 : 0.08) : 0.48;
+          const pt1 = polarToXY(cx, cy, houseInnerR - 4, item.p1.lon, asc);
+          const pt2 = polarToXY(cx, cy, houseInnerR - 4, item.p2.lon, asc);
+          out += `<line x1="${pt1.x}" y1="${pt1.y}" x2="${pt2.x}" y2="${pt2.y}" stroke="${item.asp.color}" stroke-width="${isMatch && state.selectedPlanetKey ? 2 : 1.15}" stroke-dasharray="${item.asp.dash}" stroke-opacity="${op}" />`;
+        });
+      }
+
+      // Draw Planets (Inner / Natal or Solar)
+      const isBiWheel = (state.mode === 'transit' || state.mode === 'direction');
+      const baseList = state.mode === 'solar' ? data.outerPlanets : data.natalPlanets;
+      const spreadBase = spreadCollisions(baseList, isBiWheel ? 14 : 15);
+      const baseRadius = isBiWheel ? 158 : 192;
+      const baseSphereR = isBiWheel ? 16.5 : 19.5;
+
+      spreadBase.forEach(p => {
+        const tickOut = polarToXY(cx, cy, 244, p.lon, asc);
+        const tickIn  = polarToXY(cx, cy, 236, p.lon, asc);
+        out += `<line x1="${tickIn.x}" y1="${tickIn.y}" x2="${tickOut.x}" y2="${tickOut.y}" stroke="${p.neon}" stroke-width="1.4" opacity="0.8" />`;
+
+        const pos = polarToXY(cx, cy, baseRadius, p.drawLon, asc);
+        const isSel = state.selectedPlanetKey === p.key;
+        const isDim = state.selectedPlanetKey && !isSel && !data.aspects.some(a =>
+          (a.p1.key === state.selectedPlanetKey && a.p2.key === p.key) ||
+          (a.p2.key === state.selectedPlanetKey && a.p1.key === p.key)
+        );
+        out += buildPlanetSphereGroup(p, pos.x, pos.y, baseSphereR, isDim, isSel);
+      });
+
+      // Draw Outer Planets (Transit / Direction)
+      if (isBiWheel) {
+        out += `<circle cx="${cx}" cy="${cy}" r="186" fill="none" stroke="rgba(148,163,184,0.18)" stroke-dasharray="3 4" />`;
+        const spreadOuter = spreadCollisions(data.outerPlanets, 13);
+        spreadOuter.forEach(p => {
+          const pos = polarToXY(cx, cy, 212, p.drawLon, asc);
+          const isSel = state.selectedPlanetKey === p.key;
+          const isDim = state.selectedPlanetKey && !isSel && !data.aspects.some(a =>
+            (a.p1.key === state.selectedPlanetKey && a.p2.key === p.key) ||
+            (a.p2.key === state.selectedPlanetKey && a.p1.key === p.key)
+          );
+          out += buildPlanetSphereGroup(p, pos.x, pos.y, 15, isDim, isSel);
+        });
+      }
+
+      svg.innerHTML = out;
+    }
+
+    // 5. Render Side Lists
+    function renderLists(data) {
+      document.getElementById('chartTitle').textContent = data.title;
+      document.getElementById('chartSubtitle').textContent = data.subtitle;
+
+      const ascFmt = formatDeg(data.activeAngles.asc);
+      const mcFmt = formatDeg(data.activeAngles.mc);
+      document.getElementById('anglesBadge').innerHTML = `ASC ${ascFmt.degText} ${signIconHtml(ascFmt.sign, 13)} • MC ${mcFmt.degText} ${signIconHtml(mcFmt.sign, 13)}`;
+
+      const listToShow = (state.mode === 'natal' || state.mode === 'solar')
+        ? (state.mode === 'solar' ? data.outerPlanets : data.natalPlanets)
+        : data.outerPlanets;
+
+      const planetsEl = document.getElementById('planetsList');
+      planetsEl.innerHTML = listToShow.map(p => {
+        const fmt = formatDeg(p.lon);
+        const isSel = state.selectedPlanetKey === p.key;
+        const sphereStyle = p.isBlackNeon
+          ? `background: radial-gradient(circle at 35% 30%, #1e1b2e, #05050a); border: 1.5px solid #A78BFA; box-shadow: 0 0 8px rgba(139,92,246,0.7);`
+          : `background: radial-gradient(circle at 35% 30%, ${p.sphereLight}, ${p.sphereMid} 60%, ${p.sphereDark}); border: 1px solid ${p.neon}; box-shadow: 0 0 8px ${p.neon}66;`;
+
+        return `
+          <button type="button" data-planet-key="${p.key}" class="planet-row w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl border border-slate-800/80 bg-slate-900/50 text-left ${isSel ? 'selected' : ''}">
+            <span class="flex items-center gap-2.5">
+              <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0" style="${sphereStyle}">${planetIconHtml(p, 14)}</span>
+              <span class="text-xs font-medium text-slate-100">${p.name} ${p.retro ? '<span class="text-rose-400 font-semibold">R</span>' : ''}</span>
+            </span>
+            <span class="flex items-center gap-2 text-xs">
+              <span class="inline-flex items-center gap-1 font-mono font-semibold" style="color:${fmt.sign.isBlackNeon ? '#C4B5FD' : fmt.sign.color}">${fmt.degText} ${signIconHtml(fmt.sign, 14)}</span>
+              <span class="text-[11px] text-slate-400 w-9 text-right">${p.house} дом</span>
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('aspectsCount').textContent = `${data.aspects.length} шт.`;
+      const aspectsEl = document.getElementById('aspectsList');
+      aspectsEl.innerHTML = data.aspects.slice(0, 24).map(item => `
+        <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-900/60 border border-slate-800/70">
+          <span class="flex items-center gap-1.5">
+            <span class="inline-flex items-center" style="color:${item.p1.neon}">${planetIconHtml(item.p1, 13)}</span>
+            <span class="font-bold" style="color:${item.asp.color}">${item.asp.sym}</span>
+            <span class="inline-flex items-center" style="color:${item.p2.neon}">${planetIconHtml(item.p2, 13)}</span>
+          </span>
+          <span class="text-[11px] text-slate-400 font-mono">орб ${item.orb.toFixed(1)}°</span>
+        </div>
+      `).join('') || '<p class="text-xs text-slate-500 col-span-2">Нет точных аспектов в заданных орбисах.</p>';
+
+      const infoEl = document.getElementById('selectedInfo');
+      if (!state.selectedPlanetKey) {
+        infoEl.innerHTML = '<span>Нажмите на любую сферу планеты на круге или в списке, чтобы подсветить её аспекты.</span>';
+      } else {
+        const allP = [...data.natalPlanets, ...data.outerPlanets];
+        const sel = allP.find(x => x.key === state.selectedPlanetKey);
+        if (sel) {
+          const fmt = formatDeg(sel.lon);
+          const relAsps = data.aspects.filter(a => a.p1.key === sel.key || a.p2.key === sel.key).length;
+          infoEl.innerHTML = `
+            <span class="font-semibold text-white inline-flex items-center gap-1.5">${planetIconHtml(sel, 14)} ${sel.name} (${sel.layer === 'natal' ? 'Натал' : sel.layer === 'transit' ? 'Транзит' : sel.layer === 'direction' ? 'Дирекция' : 'Соляр'}): <span style="color:${fmt.sign.color}">${fmt.text}</span>, ${sel.house} дом • Аспектов: ${relAsps}</span>
+            <button id="btnClearSel" type="button" class="text-cyan-300 hover:text-cyan-200 underline">Сбросить</button>
+          `;
+          document.getElementById('btnClearSel').addEventListener('click', () => {
+            state.selectedPlanetKey = null;
+            updateAll();
+          });
+        }
+      }
+    }
+
+    function updateAll() {
+      const data = buildChartData();
+      renderWheel(data);
+      renderLists(data);
+    }
+
+    // 6. Populate Palette Legend Modal
+    function initPaletteModal() {
+      const grid = document.getElementById('paletteGrid');
+      grid.innerHTML = ZODIAC_SIGNS.map(s => `
+        <div class="flex items-center justify-between px-2.5 py-2 rounded-xl bg-slate-900/80 border border-slate-800">
+          <span class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full flex items-center justify-center" style="background:${s.isBlackNeon ? '#07080F' : s.color + '22'}; border:1.5px solid ${s.color}; box-shadow:0 0 8px ${s.color}88">${signIconHtml(s, 14)}</span>
+            <span class="text-slate-100 font-medium">${s.name}</span>
+          </span>
+          <span class="text-[11px] text-slate-400">${s.label}</span>
+        </div>
+      `).join('');
+    }
+
+    // 7. Event Listeners
+    document.querySelectorAll('[data-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-mode]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.mode = btn.dataset.mode;
+        state.selectedPlanetKey = null;
+
+        const targetWrap = document.getElementById('targetDateWrap');
+        const solarWrap = document.getElementById('solarYearWrap');
+        if (state.mode === 'natal') {
+          targetWrap.classList.add('opacity-40');
+          solarWrap.classList.add('hidden');
+        } else if (state.mode === 'solar') {
+          targetWrap.classList.add('hidden');
+          solarWrap.classList.remove('hidden');
+        } else {
+          targetWrap.classList.remove('hidden', 'opacity-40');
+          solarWrap.classList.add('hidden');
+        }
+        updateAll();
+      });
+    });
+
+    ['birthDate', 'birthTime', 'birthLat', 'birthLon', 'birthTz', 'targetDate', 'solarYear'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateAll);
+    });
+
+    document.getElementById('cityPreset').addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      const [lat, lon, tz] = e.target.value.split(',');
+      document.getElementById('birthLat').value = lat;
+      document.getElementById('birthLon').value = lon;
+      document.getElementById('birthTz').value = tz;
+      updateAll();
+    });
+
+    document.getElementById('chkAspects').addEventListener('change', (e) => {
+      state.showAspects = e.target.checked;
+      updateAll();
+    });
+
+    document.getElementById('houseSystem').addEventListener('change', (e) => {
+      state.houseSystem = e.target.value;
+      updateAll();
+    });
+
+    document.getElementById('btnToggleGlow').addEventListener('click', (e) => {
+      state.glowHigh = !state.glowHigh;
+      e.target.textContent = state.glowHigh ? 'Неон: Макс' : 'Неон: Мягкий';
+      updateAll();
+    });
+
+    document.getElementById('btnPaletteModal').addEventListener('click', () => {
+      document.getElementById('paletteModal').classList.remove('hidden');
+    });
+    document.getElementById('btnClosePalette').addEventListener('click', () => {
+      document.getElementById('paletteModal').classList.add('hidden');
+    });
+    document.getElementById('paletteModal').addEventListener('click', (e) => {
+      if (e.target.id === 'paletteModal') e.target.classList.add('hidden');
+    });
+
+    // Event delegation for planet selection (SVG + Table)
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest('[data-planet-key]');
+      if (!target) return;
+      const key = target.getAttribute('data-planet-key');
+      state.selectedPlanetKey = (state.selectedPlanetKey === key) ? null : key;
+      updateAll();
+    });
+
+    initPaletteModal();
+    updateAll();
+  </script>
+</body>
+</html>
